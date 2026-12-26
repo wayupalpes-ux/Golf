@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Carnet de coups</title>
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Coups golf">
+<meta name="claude:search" content="Application de golf pour noter chaque coup trou par trou : club, position, distance mesurée par GPS, qualité et pénalité. On y suit ses parties, son score et ses distances par club, puis on exporte tout en CSV pour Excel. Carnet vert avec drapeau rouge et trajectoires dessinées. Golf shot tracker, scorecard, stroke log.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1a12);--ink:light-dark(#10231a,#eef5ee);--soft:light-dark(#4d6156,#a9bdb0);--line:light-dark(#cfdcd2,#2c4435);--field:light-dark(#eef4ec,#15291d);--green:light-dark(#0f5a34,#0f5a34);--on:#fff;--pick:light-dark(#0f5a34,#8fd694);--pickink:light-dark(#fff,#0c1a12);--red:#d32638;--sand:#f1dca4;--err:light-dark(#b3172a,#ff8d98)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
+h2{font-size:32px}h3{font-size:22px}p{margin:0}
+.wrap{max-width:760px;margin:auto;padding:20px 16px 48px}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 14px;font-weight:600;cursor:pointer}
+input,select{width:100%;min-height:46px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 12px;font-size:16px}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+label,.lab{display:block;font-weight:600;margin:18px 0 6px}
+.main{background:var(--red);border-color:var(--red);color:#fff;width:100%;min-height:54px;font-size:18px}
+.soft{color:var(--soft);font-size:14px}.danger{color:var(--err)}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 0}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.top{background:var(--green);color:var(--on)}
+.top nav{max-width:760px;margin:auto;padding:10px 12px;display:flex;gap:4px}
+.top nav button{flex:1;background:none;border:0;border-radius:8px;color:#fff;padding:6px 4px}
+.top nav button[aria-current=page]{background:#fff;color:#0f5a34}
+.hole{max-width:760px;margin:auto;padding:4px 16px 0}
+.hl{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hl button,.par button{background:#0b4427;border-color:#3f8560;color:#fff;font-size:20px;width:48px;padding:0}
+.hl h1{font-size:44px;text-align:center}
+.par{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:4px}
+.par b{min-width:52px;text-align:center}
+#pic{display:block;width:100%;height:auto;margin-top:6px}
+#sum{text-align:center;padding:10px 16px;background:var(--sand);color:#2a2310;font-weight:600}
+</style>
+<header class="top">
+<nav aria-label="Sections"><button id="t-saisie" data-v="saisie">Saisie</button><button id="t-parties" data-v="parties">Parties</button><button id="t-analyse" data-v="analyse">Analyse</button></nav>
+<div id="hole" class="hole" hidden>
+<div class="hl"><button id="prev" aria-label="Trou précédent">‹</button><h1 id="hn"></h1><button id="next" aria-label="Trou suivant">›</button></div>
+<div class="par"><button id="pm" aria-label="Diminuer le par">−</button><b id="pv"></b><button id="pp" aria-label="Augmenter le par">+</button></div>
+<svg id="pic" viewBox="0 0 360 118" role="img" aria-label="Trajectoire des coups du trou"></svg>
+</div></header>
+<div id="sum" hidden></div>
+<style>
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px}
+.chips button{padding:4px 2px}
+.chips button{overflow-wrap:anywhere;line-height:1.2}
+.chips button[aria-pressed=true],#pen[aria-pressed=true]{background:var(--pick);border-color:var(--pick);color:var(--pickink)}
+.dist{display:flex;gap:6px}.dist button{flex:none;width:58px;padding:0}.dist input{text-align:center;font-size:22px;font-weight:600}
+.shots{list-style:none;margin:10px 0 0;padding:0}
+.shots li{border-top:1px solid var(--line)}
+.shots button{width:100%;border:0;background:none;text-align:left;display:flex;gap:12px;align-items:center;padding:10px 0;border-radius:0}
+.shots b{font:700 24px "Barlow Condensed",sans-serif;width:24px;flex:none}
+.shots span{flex:1}.shots small{display:block;font-weight:400;color:var(--soft);font-size:14px}
+</style>
+<main class="wrap">
+<section id="v-start" hidden>
+<h2>Nouvelle partie</h2>
+<form id="fs"><label for="course">Parcours</label><input id="course" autocomplete="off" maxlength="80" placeholder="Nom du golf" list="cl"><datalist id="cl"></datalist>
+<div class="row"><div><label for="day">Date</label><input id="day" type="date"></div><div><label for="nb">Trous</label><select id="nb"><option value="18">18 trous</option><option value="9">9 trous</option></select></div></div>
+<p style="margin-top:22px"><button class="main">Commencer la partie</button></p></form>
+</section>
+<section id="v-saisie" hidden>
+<h3 id="ft"></h3>
+<div class="lab" id="l2">Balle jouée depuis</div><div class="chips" id="lie" role="group" aria-labelledby="l2"></div>
+<div style="display:flex;justify-content:space-between;align-items:end;margin:18px 0 6px"><div class="lab" id="l1" style="margin:0">Club</div><button id="bagb" aria-expanded="false" aria-controls="bag">Choisir mes clubs</button></div><div class="chips" id="club" role="group" aria-labelledby="l1"></div>
+<div id="bag" hidden><p class="soft" style="margin-bottom:8px">Appuie sur les clubs que tu emportes, 14 au maximum.</p><div class="chips" id="bagl" role="group" aria-label="Clubs de mon sac"></div>
+<label for="bagn">Ajouter un autre club</label><div style="display:flex;gap:8px"><input id="bagn" maxlength="14" autocomplete="off" placeholder="Ex. : Chipper"><button id="baga" style="flex:none">Ajouter</button></div><p id="bagm" class="soft" role="status" style="margin-top:8px"></p></div>
+<div class="lab">Mesure GPS</div>
+<div class="row"><button id="ga"></button><button id="gb"></button></div>
+<p id="gm" class="soft" role="status" style="margin-top:6px"></p>
+<p id="gd" style="font:700 40px/1.1  'Barlow Condensed',sans-serif;margin-top:8px" hidden></p>
+<div class="lab" id="l4">Qualité</div><div class="chips" id="qual" role="group" aria-labelledby="l4"></div>
+<label for="note">Note</label><input id="note" maxlength="140" autocomplete="off" placeholder="Facultatif">
+<p style="margin:14px 0"><button id="pen" aria-pressed="false" style="width:100%">Pénalité (+1)</button></p>
+<button class="main" id="save"></button>
+<p id="msg" class="danger" role="alert"></p>
+<div class="row" id="er" hidden style="margin-top:8px"><button id="cancel">Annuler</button><button id="del" class="danger">Supprimer ce coup</button></div>
+<h3 style="margin-top:32px">Coups de ce trou</h3><ul class="shots" id="list"></ul>
+</section>
+<style>
+.card{border-top:1px solid var(--line);padding:16px 0}
+.card .soft{margin:2px 0 10px}
+.bar{display:grid;grid-template-columns:76px minmax(0,1fr) 120px;gap:10px;align-items:center;margin:8px 0}
+.bar i{display:block;height:22px;background:var(--pick);border-radius:0 4px 4px 0}
+.bar em{font-style:normal;font-size:14px;color:var(--soft)}.bar em b{color:var(--ink);font-size:17px}
+.big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0 28px}
+.big b{display:block;font:700 40px/1 "Barlow Condensed",sans-serif}
+#raw{width:100%;height:130px;font:13px/1.4 monospace;background:var(--field);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:10px}
+#toast{position:fixed;left:16px;right:16px;bottom:16px;max-width:520px;margin:auto;background:#10231a;color:#fff;border:1px solid #3f8560;border-radius:10px;padding:8px 8px 8px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:56px}
+#toast button{background:#fff;color:#10231a}
+</style>
+<section id="v-parties" hidden>
+<h2>Mes parties</h2><p style="margin:16px 0"><button class="main" id="new">Nouvelle partie</button></p><div id="rounds"></div>
+</section>
+<section id="v-analyse" hidden>
+<h2>Analyse et export</h2>
+<label for="scope">Parties à inclure</label><select id="scope"></select>
+<div class="big" id="big"></div>
+<h3>Distance moyenne par club</h3><p class="soft">Hors putter. Seuls les coups avec une distance comptent.</p><div id="clubs"></div>
+<h3 style="margin-top:28px">Fichier d’extraction</h3><p class="soft" style="margin:4px 0 12px">Un fichier CSV avec une ligne par coup, à ouvrir dans Excel, Numbers ou Google Sheets.</p>
+<button class="main" id="exp">Télécharger le CSV</button><p style="margin-top:8px"><button id="copy" style="width:100%">Copier les données</button></p>
+<p id="em" role="status" class="soft"></p><textarea id="raw" hidden readonly aria-label="Données CSV"></textarea>
+</section>
+<p id="sync" class="soft" style="margin-top:32px" role="status"></p>
+</main>
+<div id="toast" role="status" hidden><span id="tt"></span><button id="undo">Annuler</button></div>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const CH={club:['Driver','Bois 3','Bois 5','Hybride','Fer 4','Fer 5','Fer 6','Fer 7','Fer 8','Fer 9','PW','SW','LW','Putter'],lie:['Départ','Fairway','Rough','Bunker','Green'],qual:['Raté','Moyen','Bon']};
+const ALL=['Driver','Bois 3','Bois 5','Bois 7','Hybride','Hybride 3','Hybride 4','Hybride 5','Fer 2','Fer 3','Fer 4','Fer 5','Fer 6','Fer 7','Fer 8','Fer 9','PW','GW','SW','LW','50°','52°','54°','56°','58°','60°','Putter'];
+const KEY='carnet-coups-v1',uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fd=s=>{const p=String(s).split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:s};
+// S.R : parties par id. dirty = pas encore envoyée au compte, gone = à supprimer.
+let S={R:{},cur:null,hole:1,view:'saisie',d:null,start:false},stored=true;
+try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&x.R)S={...S,...x}}catch(e){}
+const rank=c=>{const i=ALL.indexOf(c);return c==='Putter'?999:i<0?500:i},order=a=>[...new Set(a)].sort((x,y)=>rank(x)-rank(y)),bag=()=>S.bag?.length?S.bag:CH.club;
+let open=false;const MAX=14,full='Ton sac est plein : 14 clubs au maximum. Retire un club avant d’en ajouter un autre.',cnt=()=>bag().length+' clubs sur 14 dans ton sac.';
+const local=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));stored=true}catch(e){stored=false}};
+const rounds=()=>Object.values(S.R).filter(r=>!r.gone).sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));
+const cur=()=>{const r=S.R[S.cur];return r&&!r.gone?r:null};
+const on=(r,h)=>r.shots.filter(s=>s.hole===h);
+const score=a=>a.length+a.filter(s=>s.pen).length;
+const vs=n=>n===0?'dans le par':(n>0?'+':'−')+Math.abs(n)+' au par';
+function tot(r){let s=0,p=0,n=0;for(let h=1;h<=r.nb;h++){const a=on(r,h);if(a.length){s+=score(a);p+=r.pars[h-1];n++}}return{s,p,n}}
+function blank(){const r=cur(),a=r?on(r,S.hole):[],l=a[a.length-1];return{id:null,club:null,lie:!l?'Départ':l.club==='Putter'?'Green':null,dist:'',qual:null,pen:false,note:'',a:l?.b||null,b:null}}
+function touch(r){r.dirty=true;r.u=Date.now();local();push()}
+
+function pic(a){
+ const T=Math.max(1,a.reduce((t,s)=>t+(+s.dist||(s.club==='Putter'?3:60)),0)),n=a.length;let x=30,o='';
+ a.forEach((s,i)=>{const w=(+s.dist||(s.club==='Putter'?3:60))/T*(n<3?[0,150,225][n]:265),e=x+Math.max(w,5),h=s.club==='Putter'?0:Math.min(70,14+w*.42);
+ o+=`<path d="M${x} 92Q${(x+e)/2} ${92-h*1.5} ${e} 92" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><circle cx="${e}" cy="92" r="4.5" fill="#fff"/>`;x=e});
+ $('pic').innerHTML=`<path d="M0 84Q90 74 180 86T360 80V118H0Z" fill="#2f8a4e"/><path d="M0 100Q120 88 230 99T360 95V118H0Z" fill="#46a763"/><ellipse cx="318" cy="95" rx="46" ry="9" fill="#8fd694"/><path d="M232 104q14-9 30-3t24 5q-8 7-26 6t-28-8Z" fill="#f1dca4"/><ellipse cx="324" cy="95" rx="5" ry="1.8" fill="#0b4427"/><path d="M324 95V28" stroke="#fff" stroke-width="2.5"/><path d="M324 28l-34 11 34 11Z" fill="#d32638"/><rect x="18" y="93" width="22" height="4" rx="2" fill="#0b4427"/><circle cx="30" cy="90" r="3.5" fill="#fff"/>`+o;
+}
+function chips(){for(const k in CH)$(k).innerHTML=(k==='club'?order([...bag(),...(S.d.club?[S.d.club]:[])]):CH[k]).map(v=>`<button data-k="${k}" data-c="${esc(v)}" aria-pressed="${S.d[k]===v}">${esc(v)}</button>`).join('');
+ $('club').hidden=open;$('bag').hidden=!open;$('bagb').textContent=open?'Terminé':'Choisir mes clubs';$('bagb').setAttribute('aria-expanded',open);
+ if(open)$('bagl').innerHTML=order([...ALL,...bag()]).map(v=>`<button data-b="${esc(v)}" aria-pressed="${bag().includes(v)}">${esc(v)}</button>`).join('');$('pen').setAttribute('aria-pressed',S.d.pen)}
+const dm=(a,b)=>{const q=Math.PI/180,h=Math.sin((b.lat-a.lat)*q/2)**2+Math.cos(a.lat*q)*Math.cos(b.lat*q)*Math.sin((b.lon-a.lon)*q/2)**2;return 12742000*Math.asin(Math.sqrt(h))};
+let gbusy=false;
+function gps(){const d=S.d;$('ga').disabled=gbusy;$('gb').disabled=gbusy||!d.a;$('ga').textContent=d.a?'Refaire le départ':'Je frappe d’ici';$('gb').textContent=d.b?'Refaire l’arrivée':'Je suis à la balle';
+ $('gd').hidden=d.dist==='';$('gd').textContent=d.dist+' m';
+ $('gm').textContent=d.a&&d.b?`Distance calculée, précision des positions ±${Math.round(d.a.acc)} m et ±${Math.round(d.b.acc)} m.`:d.a?`Départ enregistré (±${Math.round(d.a.acc)} m). Marche jusqu’à ta balle, puis appuie sur « Je suis à la balle ».`:'Appuie sur « Je frappe d’ici » à l’endroit où tu joues ton coup.'}
+// Écoute le GPS jusqu'à 8 s et garde la position la plus précise.
+const fix=()=>new Promise((ok,no)=>{if(!navigator.geolocation)return no({code:2});let best=null,w,t;const end=e=>{clearTimeout(t);navigator.geolocation.clearWatch(w);best?ok(best):no(e||{code:3})};t=setTimeout(end,8000);
+ w=navigator.geolocation.watchPosition(p=>{const c=p.coords;if(!best||c.accuracy<best.acc)best={lat:+c.latitude.toFixed(6),lon:+c.longitude.toFixed(6),acc:c.accuracy};if(best.acc<=5)end()},e=>{if(e.code===1)end(e)},{enableHighAccuracy:true,maximumAge:0,timeout:20000})});
+async function mark(k){const d=S.d;gbusy=true;gps();$('gm').textContent='Recherche de ta position…';let er='';
+ try{d[k]=await fix();if(k==='a'){d.b=null;d.dist=''}else d.dist=Math.min(450,Math.round(dm(d.a,d.b)));local()}
+ catch(e){er=e.code===1?'Localisation refusée. Autorise-la pour ce site dans les réglages de l’iPhone.':'Position introuvable. Réessaie à découvert.'}
+ gbusy=false;if(cur()&&S.d){fields();if(er)$('gm').textContent=er}}
+function fields(){gps();$('note').value=S.d.note}
+function render(){
+ const r=cur(),v=S.view,st=v==='saisie'&&(!r||S.start),pl=v==='saisie'&&!st;
+ $('v-start').hidden=!st;$('v-saisie').hidden=!pl;$('hole').hidden=!pl;$('sum').hidden=!pl;$('v-parties').hidden=v!=='parties';$('v-analyse').hidden=v!=='analyse';
+ for(const b of document.querySelectorAll('nav button'))b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
+ if(st){if(!$('day').value)$('day').value=today();$('cl').innerHTML=[...new Set(rounds().map(x=>x.course))].map(c=>`<option value="${esc(c)}">`).join('')}
+ if(pl){
+  S.hole=Math.min(Math.max(1,S.hole),r.nb);if(!S.d)S.d=blank();
+  const a=on(r,S.hole),t=tot(r),i=a.findIndex(s=>s.id===S.d.id);
+  $('hn').textContent='Trou '+S.hole;$('pv').textContent='Par '+r.pars[S.hole-1];$('prev').disabled=S.hole===1;$('next').disabled=S.hole===r.nb;
+  $('sum').textContent=r.course+' : '+(t.n?`${t.s} coups sur ${t.n} trou${t.n>1?'s':''}, ${vs(t.s-t.p)}`:'aucun coup noté');
+  pic(a);chips();fields();
+  $('ft').textContent=i>=0?'Modifier le coup '+(i+1):'Coup '+(a.length+1);$('save').textContent=i>=0?'Enregistrer la modification':'Enregistrer le coup';$('er').hidden=i<0;
+  $('list').innerHTML=a.length?a.map((s,j)=>`<li><button data-e="${esc(s.id)}"><b>${j+1}</b><span>${esc(s.club)}${s.dist!==''&&s.dist!=null?', '+esc(s.dist)+' m':''}<small>${esc([s.lie,s.qual,s.pen?'Pénalité':'',s.note].filter(Boolean).join(', '))}</small></span><span class="soft" style="flex:none">Modifier</span></button></li>`).join(''):'<li class="soft" style="padding:12px 0">Choisis un club et enregistre ton premier coup.</li>';
+ }
+ if(v==='parties'){const l=rounds();$('rounds').innerHTML=l.length?l.map(x=>{const t=tot(x);return`<div class="card"><h3>${esc(x.course)}</h3><p class="soft">${esc(fd(x.date))}, ${x.nb} trous. ${t.n?`${t.s} coups sur ${t.n} trou${t.n>1?'s':''}, ${vs(t.s-t.p)}`:'Aucun coup'}</p><div class="row"><button data-o="${esc(x.id)}">Ouvrir</button><button data-x="${esc(x.id)}" class="danger">Supprimer</button></div></div>`}).join(''):'<p class="soft">Aucune partie pour le moment.</p>'}
+ if(v==='analyse')analyse();
+ status();
+}
+function pickd(){const v=$('scope').value;return rounds().filter(r=>!v||v==='*'||r.id===v)}
+function analyse(){
+ const k=$('scope').value,l=rounds();$('scope').innerHTML='<option value="*">Toutes les parties</option>'+l.map(r=>`<option value="${esc(r.id)}">${esc(fd(r.date)+' '+r.course)}</option>`).join('');$('scope').value=l.some(r=>r.id===k)?k:'*';
+ const R=pickd(),A=R.flatMap(r=>r.shots),H=R.reduce((n,r)=>n+tot(r).n,0),P=A.filter(s=>s.club==='Putter').length;
+ $('big').innerHTML=[[A.length,'coups notés'],[H,'trous joués'],[H?(P/H).toFixed(1).replace('.',','):'–','putts par trou']].map(x=>`<div><b>${x[0]}</b>${x[1]}</div>`).join('');
+ const C=order(A.map(s=>s.club)).filter(c=>c!=='Putter').map(c=>{const d=A.filter(s=>s.club===c&&+s.dist>0).map(s=>+s.dist);return{c,n:d.length,m:d.reduce((a,b)=>a+b,0)/d.length,x:Math.max(...d)}}).filter(x=>x.n),M=Math.max(1,...C.map(x=>x.m));
+ $('clubs').innerHTML=C.length?C.map(x=>`<div class="bar"><span>${esc(x.c)}</span><i style="width:${x.m/M*100}%"></i><em><b>${Math.round(x.m)} m</b> max ${x.x}<br>${x.n} coup${x.n>1?'s':''}</em></div>`).join(''):'<p style="margin:10px 0">Mesure tes coups au GPS pour voir apparaître tes clubs ici.</p>';
+ $('exp').disabled=$('copy').disabled=!A.length;$('raw').hidden=true;$('em').textContent=A.length?'':'Il faut au moins un coup pour exporter.';
+}
+function csv(){
+ const q=v=>{if(v&&typeof v==='object')return String(v.n).replace('.',',');let s=String(v??'');if(/^[=+\-@\t]/.test(s))s="'"+s;return/[;"\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+ const L=[['Date','Parcours','Trou','Par','Coup','Club','Position','Distance_m','Qualite','Penalite','Note','Heure','Depart_lat','Depart_lon','Arrivee_lat','Arrivee_lon']];
+ for(const r of pickd().reverse())for(let h=1;h<=r.nb;h++)on(r,h).forEach((s,i)=>{const t=new Date(s.t);L.push([fd(r.date),r.course,h,r.pars[h-1],i+1,s.club,s.lie,s.dist,s.qual,s.pen?1:0,s.note,String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0'),...[s.a?.lat,s.a?.lon,s.b?.lat,s.b?.lon].map(n=>n==null?'':{n})])});
+ return L.map(l=>l.map(q).join(';')).join('\r\n');
+}
+let undoF=null,tm;function toast(t,f){$('tt').textContent=t;undoF=f;$('undo').hidden=!f;$('toast').hidden=false;clearTimeout(tm);tm=setTimeout(()=>$('toast').hidden=true,7000)}
+$('undo').onclick=()=>{$('toast').hidden=true;undoF?.();undoF=null};
+function goHole(h){S.hole=h;S.d=blank();$('msg').textContent='';local();render();scrollTo(0,0)}
+
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;const d=b.dataset,r=cur();
+ if(d.v){S.view=d.v;S.start=false;local();render();scrollTo(0,0)}
+ else if(d.k){S.d[d.k]=S.d[d.k]===d.c?null:d.c;if(d.k==='club'&&d.c==='Putter'&&S.d.club&&!S.d.lie)S.d.lie='Green';$('msg').textContent='';local();chips();document.querySelector(`[data-k="${d.k}"][data-c="${CSS.escape(d.c)}"]`)?.focus()}
+ else if(d.b){const g=bag(),h=g.includes(d.b);if(h&&g.length===1){$('bagm').textContent='Garde au moins un club.';return}if(!h&&g.length>=MAX){$('bagm').textContent=full;toast(full,null);return}setBag(h?g.filter(c=>c!==d.b):[...g,d.b]);document.querySelector(`[data-b="${CSS.escape(d.b)}"]`)?.focus()}
+ else if(d.e){S.d={...blank(),...r.shots.find(s=>s.id===d.e)};local();render();$('ft').scrollIntoView({block:'center'})}
+ else if(d.o){S.cur=d.o;S.view='saisie';S.start=false;const x=S.R[d.o];let h=1;for(let i=1;i<=x.nb;i++)if(on(x,i).length)h=i;goHole(h)}
+ else if(d.x){const x=S.R[d.x];x.gone=true;touch(x);render();toast('Partie supprimée',()=>{const y=S.R[d.x]||x;delete y.gone;S.R[d.x]=y;touch(y);render()})}
+});
+function setBag(a){S.bag=order(a);S.bagU=Date.now();S.bagD=true;$('bagm').textContent=cnt();local();chips();push()}
+$('bagb').onclick=()=>{open=!open;$('bagm').textContent=open?cnt():'';chips()};
+const addC=()=>{const v=$('bagn').value.trim();if(!v)return;const k=[...ALL,...bag()].find(c=>c.toLowerCase()===v.toLowerCase())||v;if(!bag().includes(k)&&bag().length>=MAX){$('bagm').textContent=full;return}$('bagn').value='';setBag([...bag(),k])};
+$('baga').onclick=addC;$('bagn').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addC()}};
+$('prev').onclick=()=>goHole(S.hole-1);$('next').onclick=()=>goHole(S.hole+1);
+const par=n=>{const r=cur(),i=S.hole-1;r.pars[i]=Math.min(6,Math.max(3,r.pars[i]+n));touch(r);render()};$('pm').onclick=()=>par(-1);$('pp').onclick=()=>par(1);
+$('ga').onclick=()=>mark('a');$('gb').onclick=()=>mark('b');
+$('note').oninput=e=>{S.d.note=e.target.value;local()};
+$('pen').onclick=()=>{S.d.pen=!S.d.pen;$('pen').setAttribute('aria-pressed',S.d.pen);local()};
+$('save').onclick=()=>{
+ if(!S.d.club){$('msg').textContent='Choisis d’abord un club.';$('club').scrollIntoView({block:'center'});return}
+ const r=cur(),s={...S.d,hole:S.hole,lie:S.d.lie||'',qual:S.d.qual||'',note:S.d.note.trim()},i=r.shots.findIndex(x=>x.id===s.id);
+ if(i>=0)r.shots[i]={...r.shots[i],...s};else{s.id=uid();s.t=Date.now();r.shots.push(s)}
+ S.d=blank();touch(r);render();scrollTo(0,0);toast(i>=0?'Coup modifié':'Coup enregistré',i>=0?null:()=>{const c=S.R[r.id];c.shots=c.shots.filter(x=>x.id!==s.id);S.d={...s,id:null};touch(c);render()});
+};
+$('cancel').onclick=()=>{S.d=blank();local();render()};
+$('del').onclick=()=>{const r=cur(),i=r.shots.findIndex(s=>s.id===S.d.id),s=r.shots[i];r.shots.splice(i,1);S.d=blank();touch(r);render();toast('Coup supprimé',()=>{const c=S.R[r.id];c.shots.splice(i,0,s);S.d=blank();touch(c);render()})};
+$('new').onclick=()=>{S.view='saisie';S.start=true;$('day').value=today();render();$('course').focus()};
+$('fs').onsubmit=e=>{e.preventDefault();const nb=+$('nb').value,r={id:uid(),course:$('course').value.trim()||'Parcours sans nom',date:$('day').value||today(),nb,pars:Array(nb).fill(4),shots:[]};S.R[r.id]=r;S.cur=r.id;S.start=false;$('course').value='';touch(r);goHole(1)};
+$('scope').onchange=analyse;
+
+const showRaw=t=>{$('raw').value=csv();$('raw').hidden=false;$('em').textContent=t;$('raw').focus();$('raw').select()};
+$('exp').onclick=async()=>{
+ const n='coups-golf-'+today()+'.csv',f=new File(['\ufeff'+csv()],n,{type:'text/csv'});
+ if(/iPhone|iPad|Android/.test(navigator.userAgent)&&navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});$('em').textContent='Fichier prêt.';return}catch(e){if(e.name==='AbortError')return}}
+ const l=document.createElement('a');l.href=URL.createObjectURL(f);l.download=n;document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(l.href),60000);$('em').textContent='Fichier prêt.'};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(csv());$('em').textContent='Données copiées.'}catch(e){showRaw('Sélectionne et copie le texte ci-dessous.')}};
+
+// Sauvegarde : d'abord sur l'appareil, puis dans l'espace privé du compte dès que possible.
+let col=null,busy=false,rt,why='wait';
+function status(){const n=Object.values(S.R).filter(r=>r.dirty).length;$('sync').textContent=n?(stored?'Enregistré sur cet appareil. ':'Attention : cet appareil ne garde pas les données. ')+(why==='none'?'Exporte régulièrement pour en garder une copie.':'Envoi vers ton compte en attente.'):why==='ok'?'Tout est sauvegardé sur ton compte.':''}
+async function push(){
+ status();if(!col||busy)return;busy=true;clearTimeout(rt);
+ try{if(S.bagD){const u=S.bagU;await col.doc('_sac').set({bag:S.bag,u});if(S.bagU===u)S.bagD=false;local()}
+  for(let r;r=Object.values(S.R).find(x=>x.dirty);){const u=r.u;
+  if(r.gone){await col.doc(r.id).delete();if(S.R[r.id]?.gone&&S.R[r.id].u===u)delete S.R[r.id]}
+  else{const{dirty,...c}=JSON.parse(JSON.stringify(r));await col.doc(r.id).set(c);if(S.R[r.id]?.u===u)delete S.R[r.id].dirty}
+  local()}}
+ catch(e){rt=setTimeout(push,20000)}
+ busy=false;status()}
+addEventListener('online',push);
+async function link(){
+ try{const[db,us]=await Promise.all([claude.use('db'),claude.use('user')]);const id=await us?.id();if(!db||!id){why='none';status();return}
+ col=db.collection('data/users/'+id);
+ col.onSnapshot(sn=>{const seen={};let ch=false;for(const d of sn.docs){const x=d.data();if(d.id==='_sac'){if(Array.isArray(x?.bag)&&!S.bagD&&(x.u||0)>(S.bagU||0)){S.bag=x.bag.map(String);S.bagU=x.u;ch=true}continue}if(!x||!Array.isArray(x.shots)||!Array.isArray(x.pars))continue;seen[d.id]=1;const m=S.R[d.id];if(!m||(!m.dirty&&(x.u||0)>(m.u||0))){S.R[d.id]=JSON.parse(JSON.stringify(x));ch=true}}
+  if(!sn.metadata?.fromCache){why='ok';for(const k in S.R)if(!seen[k]&&!S.R[k].dirty){delete S.R[k];ch=true}}
+  if(ch){local();render()}else status()},()=>{why='wait';status()});
+ push()}catch(e){why='none';status()}}
+if(window.claude?.use){link();}else why='none';
+window.claude?.hot?.snapshot?.(()=>({S,f:[$('course').value,$('day').value,$('nb').value]}));
+const boot=d=>{if(d?.S?.R&&!stored)S=d.S;if(d?.f){$('course').value=d.f[0];$('day').value=d.f[1];$('nb').value=d.f[2]}render()};
+local();window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
+render();
+}
+</script></body></html>
